@@ -1,0 +1,4 @@
+Mali and Lemonada fonts: SIL Open Font License 1.1.
+Mali: Copyright 2018 The Mali Project Authors (github.com/cadsondemak/Mali)
+Lemonada: Copyright The Lemonada Project Authors (github.com/Gue3bara/Lemonada)
+https://openfontlicense.org

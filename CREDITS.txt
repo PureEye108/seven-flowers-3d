@@ -1,0 +1,24 @@
+THE VALLEY OF SEVEN FLOWERS 3D - CREDITS
+
+MUSIC AND SOUNDS
+All music and all sounds are made by the program itself (computed from code,
+file src/music.rs and src/synth.rs). No recordings are used. No samples from
+other people are used. 
+
+3D MODELS AND PICTURES
+All people, animals, plants, flowers, houses and things are made by code
+(folder tools). No model was downloaded. No character from a film or another
+game is used.
+
+STORY, TASKS AND WORDS
+From the 2D game "The Valley of Seven Flowers" by the same author.
+
+LETTERS (FONTS)
+Mali and Lemonada, both SIL Open Font License 1.1.
+Notices and the link to the licence are in assets/FONTS-LICENSE.txt.
+
+PROGRAM PARTS
+Rust (MIT / Apache 2.0)
+macroquad, miniquad, quad-snd by Fedor Logachev and others (MIT / Apache 2.0)
+
+All of this may be used on a public website.

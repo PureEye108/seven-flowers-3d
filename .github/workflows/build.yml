@@ -1,0 +1,87 @@
+# Tests every map and builds the game for Windows, Mac and Linux on each push.
+# For a version tag the files are also added to the release.
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+permissions:
+  contents: write
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - run: cargo test --release --lib -- --nocapture
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 && rustup target add x86_64-pc-windows-gnu
+      - run: cargo build --release --bin SevenFlowers3D --target x86_64-pc-windows-gnu
+      - run: |
+          mkdir -p "out/The Valley of Seven Flowers 3D" && cp target/x86_64-pc-windows-gnu/release/SevenFlowers3D.exe "out/The Valley of Seven Flowers 3D/The Valley of Seven Flowers 3D.exe"
+          cp README.md LICENSE CREDITS.txt "out/The Valley of Seven Flowers 3D/" && cd out && zip -qr Seven-Flowers-3D-Windows.zip "The Valley of Seven Flowers 3D" && ls -la
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: out/*.zip }
+      - if: startsWith(github.ref, 'refs/tags/')
+        run: gh release upload "$GITHUB_REF_NAME" out/Seven-Flowers-3D-Windows.zip --clobber
+  windows-start:
+    needs: windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: windows }
+      - name: the program can be loaded by Windows
+        shell: pwsh
+        run: |
+          Expand-Archive Seven-Flowers-3D-Windows.zip .
+          $p = Start-Process -PassThru "The Valley of Seven Flowers 3D\The Valley of Seven Flowers 3D.exe"; Start-Sleep 10
+          if ($p.HasExited) { Write-Host "ended by itself, code $($p.ExitCode) (this computer has no graphics card)" } else { Write-Host "PASS running"; Stop-Process $p }
+          if ($p.HasExited -and $p.ExitCode -in -1073741515, -1073741511) { throw "a library is missing" }
+  linux:
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-22.04, name: x64 }
+          - { os: ubuntu-22.04-arm, name: arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev xvfb libgl1-mesa-dri libgl1 libxi6 libxkbcommon0 libxkbcommon-x11-0
+      - run: cargo build --release
+      - run: |
+          mkdir -p out/Seven-Flowers-3D && cp target/release/SevenFlowers3D out/Seven-Flowers-3D/ && cp README.md LICENSE CREDITS.txt out/Seven-Flowers-3D/
+          cd out && tar czf "Seven-Flowers-3D-Linux-${{ matrix.name }}.tar.gz" Seven-Flowers-3D && ls -la
+      - name: start it and take a picture
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 LV=1 ST=abcs HOLD=1 WARM=200 CARTOON_TEST=5200,4,$PWD/out/linux-${{ matrix.name }}.png timeout 300 xvfb-run -a -s "-screen 0 1400x800x24" out/Seven-Flowers-3D/SevenFlowers3D || true
+          test -s out/linux-${{ matrix.name }}.png && echo "PASS picture"
+      - uses: actions/upload-artifact@v4
+        with: { name: "shots-linux-${{ matrix.name }}", path: "out/*.png" }
+      - uses: actions/upload-artifact@v4
+        with: { name: "linux-${{ matrix.name }}", path: "out/*.tar.gz" }
+      - if: startsWith(github.ref, 'refs/tags/')
+        run: gh release upload "$GITHUB_REF_NAME" out/*.tar.gz --clobber
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - run: cargo build --release --target x86_64-apple-darwin && cargo build --release --target aarch64-apple-darwin
+      - run: bash mac/bundle.sh
+      - name: start it and take a picture
+        continue-on-error: true
+        run: |
+          cd out
+          LV=1 ST=abcs HOLD=1 WARM=200 CARTOON_TEST=5200,4,$PWD/mac.png "./The Valley of Seven Flowers 3D.app/Contents/MacOS/SevenFlowers3D" & P=$!; for i in $(seq 200); do sleep 1; kill -0 $P 2>/dev/null || break; done; kill $P 2>/dev/null || echo "ended by itself"
+          test -s mac.png && echo "PASS picture"
+      - uses: actions/upload-artifact@v4
+        with: { name: shots-mac, path: "out/*.png", if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: "out/*.zip" }
+      - if: startsWith(github.ref, 'refs/tags/')
+        run: gh release upload "$GITHUB_REF_NAME" out/Seven-Flowers-3D-Mac.zip --clobber

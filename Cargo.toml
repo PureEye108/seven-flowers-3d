@@ -1,0 +1,25 @@
+[package]
+name = "seven-flowers-3d"
+version = "1.0.0"
+license = "MIT"
+edition = "2021"
+description = "The Valley of Seven Flowers: a paper picture-book game about tired people and quiet places"
+
+[lib]
+name = "valley"
+path = "src/lib.rs"
+
+[features]
+# the test version: every map is open
+all = []
+
+[dependencies]
+macroquad = { version = "0.4", features = ["audio"] }
+
+[profile.dev]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
