@@ -1,9 +1,9 @@
 //! Music and sounds of the valley, all played by code: a bamboo flute, soft strings, bells, a low drone;
 //! water, wind, birds, crickets. No recordings are used.
 use std::f32::consts::TAU;
-const R: f32 = 22050.;
+pub const R: f32 = 22050.;
 
-fn hz(m: f32) -> f32 {
+pub fn hz(m: f32) -> f32 {
     440. * 2f32.powf((m - 69.) / 12.)
 }
 fn note(s: &str) -> f32 {
@@ -12,27 +12,27 @@ fn note(s: &str) -> f32 {
     let (k, o) = match b[1] { b'#' => (1, b[2]), b'b' => (-1, b[2]), _ => (0, b[1]) };
     (base + k + 12 * ((o - b'0') as i32 + 1)) as f32
 }
-struct Rng(u32);
+pub struct Rng(pub u32);
 impl Rng {
-    fn u(&mut self) -> f32 {
+    pub fn u(&mut self) -> f32 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 17;
         self.0 ^= self.0 << 5;
         self.0 as f32 / u32::MAX as f32
     }
-    fn n(&mut self) -> f32 {
+    pub fn n(&mut self) -> f32 {
         self.u() * 2. - 1.
     }
 }
 /// a round tape: what rings over the end is heard again at the beginning
-struct Tape {
-    v: Vec<f32>,
+pub struct Tape {
+    pub v: Vec<f32>,
 }
 impl Tape {
     fn new(sec: f32) -> Tape {
         Tape { v: vec![0.; (sec * R) as usize] }
     }
-    fn add(&mut self, at: f32, x: impl Iterator<Item = f32>) {
+    pub fn add(&mut self, at: f32, x: impl Iterator<Item = f32>) {
         let n = self.v.len();
         let mut i = (at * R) as usize % n;
         for s in x {
@@ -66,9 +66,10 @@ impl Tape {
         for (d, g) in [(241usize, 0.6f32), (83, 0.6)] {
             let mut b = vec![0f32; d];
             let mut p = 0;
+            let src = out.clone();
             for round in 0..2 {
                 for i in 0..n {
-                    let x = if round == 0 { out[i] * 0. } else { out[i] };
+                    let x = src[i];
                     let y = b[p] - g * x;
                     b[p] = x + g * y;
                     p = (p + 1) % d;
@@ -83,6 +84,12 @@ impl Tape {
         }
         self.v
     }
+}
+pub fn tape(sec: f32) -> Tape {
+    Tape::new(sec)
+}
+pub fn room(t: Tape, wet: f32) -> Vec<f32> {
+    t.room(wet)
 }
 /// "D5 2 E5 1 - 3": notes and rests in beats
 fn read(s: &str) -> Vec<(Option<f32>, f32)> {
@@ -143,7 +150,7 @@ fn flute(t: &mut Tape, beat: f32, tune: &str, v: f32, seed: u32) {
     }
 }
 /// Soft strings: several voices, slowly swelling
-fn strings(t: &mut Tape, at: f32, len: f32, m: f32, v: f32) {
+pub fn strings(t: &mut Tape, at: f32, len: f32, m: f32, v: f32) {
     let n = ((len + 2.2) * R) as usize;
     let f = hz(m);
     let mut ph = [0.1f32, 0.37, 0.71];
@@ -175,7 +182,7 @@ fn bell(t: &mut Tape, at: f32, m: f32, v: f32, dark: f32) {
     }));
 }
 /// a plucked string, like a small harp
-fn harp(t: &mut Tape, at: f32, m: f32, v: f32, r: &mut Rng) {
+pub fn harp(t: &mut Tape, at: f32, m: f32, v: f32, r: &mut Rng) {
     let d = (R / hz(m)) as usize;
     let mut b: Vec<f32> = (0..d).map(|_| r.n()).collect();
     for _ in 0..3 {

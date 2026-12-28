@@ -13,3 +13,6 @@ pub mod stage;
 pub mod valley;
 pub mod friends;
 pub mod music;
+pub mod raga;
+pub mod inner;
+pub mod guide;

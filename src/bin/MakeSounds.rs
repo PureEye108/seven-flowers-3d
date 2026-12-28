@@ -15,6 +15,12 @@ fn main() {
             put(&format!("spot{n}"), &spot(n).iter().map(|x| x * 1.6).collect::<Vec<_>>());
         }
     }
+    for n in 0..8 {
+        let s = valley::raga::stems(n, None);
+        let m = s[1].len();
+        let v = [0.62, 1.0, 0.5, 0.6, 0.5];
+        put(&format!("raga{n}"), &(0..m).map(|i| (0..5).map(|j| s[j][i % s[j].len()] * v[j]).sum::<f32>()).collect::<Vec<_>>());
+    }
     put("sitting", &sitting());
     let f = footsteps();
     for (k, name) in ["grass", "wood", "water", "cloud"].iter().enumerate() {

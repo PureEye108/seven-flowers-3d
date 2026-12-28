@@ -52,8 +52,8 @@ const ROAM: [(f32, f32); 5] = [(1000., 150.), (1620., 130.), (2280., 130.), (292
 pub fn bed(i: usize) -> f32 {
     680. + i as f32 * 370.
 }
-pub const LONG: f32 = 60.;
-pub const ENOUGH: f32 = 12.;
+pub const LONG: f32 = 90.;
+pub const ENOUGH: f32 = 20.;
 
 pub const TASKS: [&[T2]; 8] = [
     &[],
@@ -442,7 +442,7 @@ impl Land {
         }
     }
     /// Which paper or lantern in the hand fits this door
-    fn fitting(&self, i: usize) -> Option<usize> {
+    pub fn fitting(&self, i: usize) -> Option<usize> {
         self.carry.iter().position(|c| *c == 10 + self.want[i])
     }
     pub fn near(&self) -> Option<Opt> {
@@ -856,7 +856,8 @@ impl Land {
             }
             4 => {
                 let was = self.gust;
-                self.gust = (self.gust + DT) % GUST;
+                // the wind rests as long as somebody sits quietly: then there is always time to walk on
+                if self.sit.is_none() || self.gust > 1. { self.gust = (self.gust + DT) % GUST; }
                 if !self.all() {
                     if was < 7.2 && self.gust >= 7.2 {
                         self.ev.push(E::Snd("gust", 0.9));
@@ -952,7 +953,7 @@ impl Land {
                                 if self.birds.iter().all(|b| b.st != 2) {
                                     self.say("Gone. I came too fast. Next time I stop earlier and sit.", "Bay mất. Mình lao đến nhanh quá. Lần sau dừng sớm hơn rồi ngồi xuống.");
                                 }
-                            } else if d < 240. && sat > 2.4 {
+                            } else if d < 240. && sat > 6. {
                                 b.st = 2;
                                 b.t = i as f32;
                                 self.ev.push(E::Snd("light", 0.4));
@@ -1028,7 +1029,7 @@ impl Land {
                 for i in 0..6 {
                     if self.come[i] > 0. {
                         self.come[i] = (self.come[i] + DT * 0.4).min(1.);
-                    } else if self.far(bed(i)) < 150. && sat > 3. {
+                    } else if self.far(bed(i)) < 150. && sat > 7. {
                         self.come[i] = 0.01;
                         self.ev.push(E::Snd("petal", 0.5));
                         self.ev.push(E::Say([("The earth! The ground laughs when it walks.", "Đất đây rồi! Nó đi mà mặt đất rung lên cười."), ("The dragon! It still smells of paper and glue.", "Rồng! Vẫn thơm mùi giấy và hồ dán."), ("The old turtle. It brought soup.", "Cụ rùa. Cụ mang cả canh đến."), ("The crane, and behind it a small wind.", "Chim hạc, và theo sau là một làn gió nhỏ."), ("One bird, or a hundred. They cannot decide.", "Một con chim, hay một trăm con. Chúng chưa quyết được."), ("My shadow! It learned to shine.", "Cái bóng của mình! Nó biết toả sáng rồi.")][i], 4.));
@@ -1093,7 +1094,7 @@ impl Land {
             self.vz *= 0.88;
             if n > 0.5 {
                 let k = if self.music_place() { 1.9 } else { 1. };
-                self.mind = (self.mind + 11. * k * DT).min(100.);
+                self.mind = (self.mind + 6. * k * DT).min(100.);
                 self.body = (self.body + 6. * DT).min(100.);
             }
             if s < QUICK && n >= QUICK {
@@ -1359,7 +1360,7 @@ impl Land {
             let x = self.p.x;
             let stay = match self.n {
                 4 => self.on_bridge() && (self.warning() || self.blowing() > 0.) || self.follow.map(|k| self.pals[k].heart < 0.75).unwrap_or(false),
-                5 => self.msg == 1 || (0..5).any(|b| self.birds[b].st != 2 && self.far(PERCH[b]) < 235. && s < 9.),
+                5 => self.msg == 1 || (0..5).any(|b| self.birds[b].st != 2 && self.far(PERCH[b]) < 235. && s < 16.),
                 6 => (0..5).any(|k| !self.gone[k] && self.soft[k] < 1. && (MEMO[k] - x).abs() < 150.),
                 7 => (0..6).any(|k| self.come[k] == 0. && (bed(k) - x).abs() < 140.),
                 2 => self.flame > 0. && self.flame < 0.95,
@@ -1596,7 +1597,7 @@ mod tests {
         }
         assert_eq!(w.msg, 1);
         w.step(&In { sit: true, ..In::default() });
-        for _ in 0..240 {
+        for _ in 0..500 {
             w.step(&In::default());
         }
         assert_eq!(w.msg, 2);

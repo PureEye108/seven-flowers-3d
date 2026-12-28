@@ -138,6 +138,9 @@ pub struct Cam {
     pub eye: Vec3,
     pub at: Vec3,
     pub fov: f32,
+    /// the middle of the picture lies this much higher (upright phones: the page lies below)
+    pub up: f32,
+    pub left: f32,
     pub focus: f32,
     pub blur: f32,
 }
@@ -250,7 +253,7 @@ impl Stage {
             full: Mesh::new(&[q(-1., -1.), q(3., -1.), q(-1., 3.)], &[0, 1, 2]),
         };
         let s = Stage {
-            b, mesh, lists: HashMap::new(), figs: vec![], ghosts: vec![], glow: Glow::new(), over: Glow::new(), land: None, grass: vec![], cam: Cam { eye: vec3(0., 2., 5.), at: Vec3::ZERO, fov: 0.75, focus: 5., blur: 0. },
+            b, mesh, lists: HashMap::new(), figs: vec![], ghosts: vec![], glow: Glow::new(), over: Glow::new(), land: None, grass: vec![], cam: Cam { eye: vec3(0., 2., 5.), at: Vec3::ZERO, fov: 0.75, up: 0., left: 0., focus: 5., blur: 0. },
             mood: crate::valley::mood(1, 0.), green: [0.; 4], map: 1, hill: [0.; 4], lamps: vec![], me: Vec3::ZERO, wind: Vec3::ZERO, grey: 0., t: 0., motes: vec![], dust: 0, still: 0., paint: None, shadow: None, picture: None,
             quality: std::env::var("QUALITY").ok().and_then(|s| s.parse().ok()).unwrap_or(2), judge: Judge::default(), vp: Mat4::IDENTITY, first: true,
         };
@@ -582,7 +585,7 @@ impl Stage {
         }
         let c = self.cam;
         let view = Mat4::look_at_rh(c.eye, c.at, Vec3::Y);
-        let vp = Mat4::perspective_rh_gl(c.fov, sw / sh, 0.12, 260.) * view;
+        let vp = Mat4::from_translation(vec3(c.left, c.up, 0.)) * Mat4::perspective_rh_gl(c.fov, sw / sh, 0.12, 260.) * view;
         self.vp = vp;
         let fwd = (c.at - c.eye).normalize();
         let right = fwd.cross(Vec3::Y).normalize();

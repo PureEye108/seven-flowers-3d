@@ -17,7 +17,43 @@ pub const FLOWERS: [Fl; 7] = [
     Fl { name: ("The White Flower", "Hoa Trắng"), place: ("Light", "Ánh sáng"), col: 0xf3efe2, n: 2, about: ("A very small door. You cannot go in with a heavy bag.", "Một cánh cửa rất nhỏ. Mang túi nặng thì không vào được.") },
     Fl { name: ("The Flower of a Thousand Petals", "Hoa Ngàn Cánh"), place: ("Home", "Nhà"), col: 0xf7c35a, n: 1000, about: ("Nobody has told us about this one. They only smile.", "Chưa ai kể về bông này. Họ chỉ mỉm cười.") },
 ];
+/// the last place on the map
+pub const INSIDE: Fl = Fl { name: ("The Garden Inside", "Khu Vườn Bên Trong"), place: ("You", "Bạn"), col: 0x7fb8e8, n: 7, about: ("Seven flowers want water, and a bow of light around them.", "Bảy bông hoa cần nước, và một vòng ánh sáng che chở.") };
 pub const NAMES: [&str; 2] = ["An", "Bách"];
+/// ideas for a name: girl, boy
+pub const IDEAS: [[&str; 6]; 2] = [["An", "Mai", "Linh", "Lily", "Maya", "Sen"], ["Bách", "Minh", "Nam", "Leo", "Tom", "Khôi"]];
+pub const LONGEST: usize = 12;
+static ME: std::sync::Mutex<[Option<&'static str>; 2]> = std::sync::Mutex::new([None, None]);
+/// the name the player gave to the child
+pub fn name_of(girl: bool) -> &'static str {
+    ME.lock().unwrap()[!girl as usize].unwrap_or(NAMES[!girl as usize])
+}
+/// only letters, a blank, - and '
+pub fn clean(s: &str) -> String {
+    let ok = |c: char| c.is_ascii_alphabetic() || ('\u{c0}'..='\u{17e}').contains(&c) && c != '\u{d7}' && c != '\u{f7}' && c != '\u{149}' || "ƠơƯư -'".contains(c) || ('\u{1ea0}'..='\u{1ef9}').contains(&c);
+    s.trim_start().chars().filter(|c| ok(*c)).take(LONGEST).collect()
+}
+/// one more sign from the keyboard; 8 = delete
+pub fn typed(s: &str, c: char) -> String {
+    if c == '\u{8}' { let mut s = s.to_string(); s.pop(); s } else if c.is_control() { s.into() } else { clean(&format!("{s}{c}")) }
+}
+pub fn set_name(girl: bool, s: &str) {
+    let s = clean(s).trim().to_string();
+    let i = !girl as usize;
+    let mut l = ME.lock().unwrap();
+    if l[i].unwrap_or(NAMES[i]) != s { l[i] = if s.is_empty() { None } else { Some(Box::leak(s.into_boxed_str())) }; }
+}
+#[cfg(test)]
+#[test]
+fn names() {
+    assert_eq!(clean("  Nguyễn Hưng 123 <b>"), "Nguyễn Hưng ");
+    // Unikey: "Hung", then w
+    assert_eq!("Hung\u{8}\u{8}\u{8}ưng".chars().fold(String::new(), |s, c| typed(&s, c)), "Hưng");
+    set_name(true, "Đào");
+    assert_eq!(name_of(true), "Đào");
+    set_name(true, "  ");
+    assert_eq!(name_of(true), "An");
+}
 pub const GUIDES: [T2; 8] = [("", ""), ("Granny", "Bà"), ("Lamp keeper", "Người giữ đèn"), ("Ferrywoman", "Cô lái đò"), ("Shepherd", "Người chăn dê"), ("Postman", "Bác đưa thư"), ("Night watchman", "Ông gác đêm"), ("Granny", "Bà")];
 /// one page before each place; {} = the child
 pub const CHAPTER: [T2; 8] = [

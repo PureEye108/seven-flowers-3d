@@ -133,6 +133,12 @@ struct Still {
     base: f32,
 }
 pub struct Valley {
+    /// the hands of the child in the garden inside
+    hand: [Vec3; 2],
+    /// which flowers are already open (first page)
+    pub done: [bool; 7],
+    /// wide pictures: the child stands this much to the left, beside a page
+    pub aside: f32,
     pub s: Stage,
     n: usize,
     things: Vec<Still>,
@@ -149,6 +155,10 @@ pub struct Valley {
     focus: Vec3,
     old: Vec3,
     calm: [f32; 4],
+    /// upright pictures: how much wider, how much higher, how much to the side
+    pub frame_: (f32, f32, f32),
+    /// where the little lights lead to
+    pub to: Option<f32>,
     gap: [Vec3; 3],
     pub solid: Vec<(f32, f32, f32)>,
     pub kid: Vec3,
@@ -179,7 +189,7 @@ fn ele(t: f32, trunk: f32, ear: f32) -> Vec<f32> {
 }
 impl Valley {
     pub fn new() -> Valley {
-        Valley { s: Stage::new(), n: 0, things: vec![], yaw: 0., pitch: 0.2, dist: 5., free: 0., face: PI / 2., down: 0., air: 0., walkk: 0., cheer: 0., look: 0., focus: Vec3::ZERO, old: Vec3::ZERO, calm: [0.; 4], gap: [Vec3::ZERO; 3], solid: vec![], kid: Vec3::ZERO, dt: 0.016, g: 0., drag: None, film: 0., pick: None, sparks: vec![] }
+        Valley { hand: [Vec3::ZERO; 2], done: [false; 7], aside: 0., s: Stage::new(), n: 0, things: vec![], yaw: 0., pitch: 0.2, dist: 5., free: 0., face: PI / 2., down: 0., air: 0., walkk: 0., cheer: 0., look: 0., focus: Vec3::ZERO, old: Vec3::ZERO, calm: [0.; 4], frame_: (1.5, 0., 0.), to: None, gap: [Vec3::ZERO; 3], solid: vec![], kid: Vec3::ZERO, dt: 0.016, g: 0., drag: None, film: 0., pick: None, sparks: vec![] }
     }
     /// builds the ground and everything that does not move
     pub fn enter(&mut self, n: usize) {
@@ -473,7 +483,9 @@ impl Valley {
         let to = (self.s.cam.eye - base) * vec3(1., 0., 1.);
         let d = (to.normalize_or_zero() * (0.62 + 0.25 * open) + Vec3::Y * 0.75 + vec3(b, 0., b)).normalize();
         let top = base + vec3(b * h, h * 1.0, b * h * 0.6);
-        self.head(top, r, n, c, lit, open, Quat::from_rotation_arc(Vec3::Y, d), if n == 4 { 0.785 } else { 0. });
+        // an open flower turns slowly
+        let spin = if lit > 0.99 { t * 0.32 * sm(0.8, 1., open) } else { 0. };
+        self.head(top, r, n, c, lit, open, Quat::from_rotation_arc(Vec3::Y, d), spin + if n == 4 { 0.785 } else { 0. });
         if lit > 0.99 {
             let (rr, u) = self.s.right_up();
             let c = hex(c);
@@ -591,9 +603,37 @@ impl Valley {
     }
     pub fn text(&self, k: &K, p: Vec3, s: &str, size: f32, a: f32) {
         if let Some(q) = self.s.seen(p, k) {
-            if q.x > 30. && q.x < 1250. && q.y > 128. && q.y < 700. {
-                label(k, s, q.x, q.y, size, a);
+            let (l, t, r, b) = k.box_;
+            if q.x > l + 30. && q.x < r - 30. && q.y > t + 128. && q.y < b - 20. {
+                // stays inside the picture
+                let half = k.tw(s, size) / 2. + size * 0.85 + 6.;
+                let x = if k.tall { q.x.clamp(l + half.min(300.), r - half.min(300.)) } else { q.x };
+                label(k, s, x, q.y, size, a);
             }
+        }
+    }
+    /// little lights that fly from the child to the next thing to do
+    pub fn lead(&mut self, x: f32, a: f32) {
+        let to = x * U;
+        let d = to - self.kid.x;
+        if a <= 0. || d.abs() < 0.9 { return; }
+        let (r, u) = self.s.right_up();
+        let t = self.s.t;
+        let n = 7;
+        for j in 0..n {
+            let q = (t * 0.16 + j as f32 / n as f32).fract();
+            let go = 0.5 + q * 5.2;
+            if go > d.abs() { continue; }
+            let px = self.kid.x + d.signum() * go;
+            let path = side(self.n, px / U) * U;
+            let pz = self.kid.z + (path - self.kid.z) * sm(0.2, 2.6, go) + 0.10 * (t * 1.3 + j as f32 * 2.).sin();
+            let y = if self.wooden(px / U) { self.kid.y } else { high(self.n, px, pz) } + 0.34 + 0.09 * (t * 1.7 + j as f32 * 1.9).sin();
+            let f = a * sm(0., 0.12, q) * (1. - sm(0.75, 1., q));
+            // they start beside the child, not behind its back
+            let p = vec3(px, y, pz) + r * (0.62 * (1. - sm(0.8, 3.6, go)));
+            self.s.over.dot(p, 0.21, r, u, [1., 0.66, 0.10, 0.50 * f]);
+            self.s.over.dot(p, 0.075, r, u, [1., 0.97, 0.74, f]);
+            self.s.glow.dot(p, 0.32, r, u, [1., 0.80, 0.36, 0.35 * f]);
         }
     }
     fn lamp(&mut self, p: Vec3, r: f32, bright: f32) {
@@ -667,8 +707,8 @@ impl Valley {
             if d.abs() < 1.9 { self.yaw += d * e(0.42) * (1. - d.abs() / 2.2); }
             self.pitch += (0.20 - self.pitch) * e(0.4);
         }
-        let near = if sit { sm(0.1, 1.8, m.sat) } else { 0. };
-        let deep = if m.last { 0. } else { sm(5.4, 7.4, m.sat) } * sit as i32 as f32;
+        let near = if sit { sm(0.1, 3., m.sat) } else { 0. };
+        let deep = if m.last { 0. } else { sm(10., 13., m.sat) } * sit as i32 as f32;
         // sitting down and getting up again: never a jump, always a slow glide
         let ease = if first { 1. } else { e(if sit { 3.6 } else { 2.2 }) };
         self.calm[0] += (near - self.calm[0]) * ease;
@@ -694,10 +734,12 @@ impl Valley {
             let off = (c - b * along).length();
             let r = sr * U * 1.18;
             if along > 0. && off < r {
-                dist = dist.min((along - (r * r - off * off).sqrt() - 0.25).max(1.5));
+                dist = dist.min((along - (r * r - off * off).sqrt() - 0.25).max(2.9));
             }
         }
         let mut eye = self.focus - dir * dist;
+        // close to a wall the eye goes up instead, and looks over the child
+        eye.y += (self.dist - dist).max(0.) * 0.42;
         let floor = high(n, eye.x, eye.z).max(if n == 3 { -0.67 } else { -3. }) + 0.42;
         if eye.y < floor { eye.y = floor; }
         let eye = if first { eye } else { self.s.cam.eye + (eye - self.s.cam.eye) * e(9.) };
@@ -713,7 +755,7 @@ impl Valley {
         self.s.green = [g; 4];
         let gust = 0.35 + 0.35 * (t * 0.31).sin() + 0.2 * (t * 0.83 + 1.).sin();
         self.s.wind = vec3(0.32, 0., 0.14) * gust.max(0.05) * if n == 4 { 1.8 } else { 1. };
-        self.s.still += ((if sit { sm(1.5, 4., m.sat) } else { 0. }) - self.s.still) * e(2.);
+        self.s.still += ((if sit { sm(2., 6., m.sat) } else { 0. }) - self.s.still) * e(2.);
         let push = (self.kid - self.old) / dt.max(0.001);
         self.old = self.kid;
         self.s.grey += (((55. - m.mind) / 55.).clamp(0., 1.) * 0.9 - self.s.grey) * e(3.);
@@ -774,7 +816,7 @@ impl Valley {
             self.s.fig_raw(b, i, rest(t));
         }
         if m.aura > 0. {
-            self.s.connect(p, 1., m.sat, m.aura);
+            self.s.connect(p, 1., m.sat * 0.5, m.aura);
         }
     }
     fn worries(&mut self, l: &[(Vec2, f32, u8, usize)]) {
@@ -907,7 +949,7 @@ impl Valley {
                 self.s.ghosts.push(("elephant", Inst::new(p - vec3(0., 1.9 - 0.05 * (t * 1.85).sin(), 0.), 3.7).turn(f.x.atan2(f.z) + 1.75).col(0xffd890).show(0.62 * see)));
             }
             // roots of light
-            let grow = w.sit.map(|q| ((q - es::SEE) / 4.).clamp(0., 1.)).unwrap_or(see);
+            let grow = w.sit.map(|q| ((q - es::SEE) / 6.).clamp(0., 1.)).unwrap_or(see);
             self.roots(see, grow);
         }
         let l: Vec<_> = w.tangles.iter().enumerate().map(|(i, g)| (g.p, g.z, g.st, i)).collect();
@@ -972,7 +1014,7 @@ impl Valley {
             self.flower(at(n, FLOWER[n], 0.), 1.75, 0.66 + 0.25 * op, n - 1, done, 0.16 + 0.84 * op);
         }
         if see > 0.01 && n != 4 && n != 3 {
-            let grow = w.sit.map(|q| ((q - es::SEE) / 4.).clamp(0., 1.)).unwrap_or(see);
+            let grow = w.sit.map(|q| ((q - es::SEE) / 6.).clamp(0., 1.)).unwrap_or(see);
             self.roots(see, grow);
         }
         let l: Vec<_> = w.tangles.iter().enumerate().map(|(i, g)| (g.p, g.z, g.st, i)).collect();
@@ -1616,6 +1658,19 @@ impl Valley {
     }
     /// paints the valley into the picture of this moment
     pub fn show(&mut self, k: &mut K) {
+        if let Some(x) = self.to.take() { self.lead(x, 1.); }
+        // upright: a wider look, so that there is enough to see on both sides
+        self.s.cam.up = 0.;
+        self.s.cam.left = 0.;
+        if k.tall {
+            let (m, up, left) = self.frame_;
+            self.s.cam.fov = 2. * ((self.s.cam.fov * 0.5).tan() * m * (0.462 / (screen_width() / screen_height())).clamp(0.7, 1.2)).atan();
+            self.s.cam.up = up;
+            self.s.cam.left = left;
+        }
+        if !k.tall { self.s.cam.left = -self.aside; }
+        self.aside = 0.;
+        self.frame_ = (1.5, 0., 0.);
         let (r, u) = self.s.right_up();
         let dt = self.dt;
         for s in &mut self.sparks {
@@ -1659,7 +1714,7 @@ impl Valley {
         self.s.wind = vec3(0.2, 0., 0.06) * (0.6 + 0.4 * (t * 0.4).sin());
         let c = at(7, 1700., 0.);
         let f = |x: f32, z: f32| { let p = c + vec3(x, 0., z); vec3(p.x, high(7, p.x, p.z), p.z) };
-        self.s.cam = Cam { eye: c + vec3(0.25 * (t * 0.11).sin(), 1.75, 7.4), at: c + vec3(0., if mode == 0 { 1.55 } else { 1.25 }, 0.), fov: 0.78, focus: 7.4, blur: 0.25 };
+        self.s.cam = Cam { eye: c + vec3(0.25 * (t * 0.11).sin(), 1.75, 7.4), at: c + vec3(0., if mode == 0 { 1.55 } else { 1.25 }, 0.), fov: 0.78, up: 0., left: 0., focus: 7.4, blur: 0.25 };
         self.s.me = vec3(0., -90., 0.);
         self.s.dust(dt, 7, Vec3::ZERO);
         for q in self.things.clone() {
@@ -1678,23 +1733,24 @@ impl Valley {
                 let x = (i as f32 - 3.) * wide + if mode == 0 { 0. } else { -2.35 };
                 let p = f(x, 0.7 - 0.12 * (i as f32 - 3.).powi(2) * 0.4 + if mode == 0 && i == 3 { -0.9 } else { 0. });
                 let o = if mode == 0 { sm(0.4 + 0.25 * i as f32, 1.8 + 0.25 * i as f32, k.ui_t).max(if k.ui_t > 9. { 1. } else { 0. }) } else { 1. - shut };
-                self.flower(p, if mode == 0 { 1.12 } else { 1.5 } + 0.12 * (i as f32 * 1.9).sin(), if i == 6 { 0.50 } else { 0.40 }, i, if mode == 11 { 1. - shut } else { 1. }, 0.12 + 0.88 * o);
+                self.flower(p, if mode == 0 { 1.12 } else { 1.5 } + 0.12 * (i as f32 * 1.9).sin(), if i == 6 { 0.50 } else { 0.40 }, i, if mode == 11 { 1. - shut } else { 1. }, 0.12 + 0.88 * o * if mode == 0 && !self.done[i] { 0. } else { 1. });
             }
             if mode == 11 { for i in 0..5 { let p = f(-4.4 + i as f32 * 1.1, 0.9) + vec3(0., 2.35 + 0.15 * (t * 1.4 + i as f32 * 2.).sin(), 0.); self.tangle(p, 1.2, i); } }
         }
         match mode {
             0 => { let p = f(0., 2.7); self.s.me = p; self.s.fig_raw(b, Inst::new(p, 1.0).turn(0.08).edge(), rest(t)); self.s.connect(p, 1.0, k.ui_t.max(1.) + 1., 0.7); }
             1 => {
-                for (g, x) in [(true, -1.45), (false, 1.45)] {
+                for (g, x) in if k.tall { [(true, -1.12), (false, 1.12)] } else { [(true, -1.45), (false, 1.45)] } {
                     let hot = self.pick == Some(g);
                     let q = Pose { cheer: 0., touch: if hot { 0.7 } else { 0.15 }, back: if hot { 0.25 } else { 0. }, t: t + x, look: 0.2 * (t * 0.6 + x).sin(), ..Default::default() };
                     stand(self, if g { "an" } else { "bach" }, f(x, 2.0), -x * 0.10, if hot { 1.24 } else { 1.18 }, q);
                 }
             }
+            6 | 7 => { let p = f(if k.tall { 0. } else { -1.75 }, 2.0); stand(self, a, p, 0.12, 1.3, Pose { touch: 0.3, cheer: 0.25 * (t * 0.8).sin().max(0.).powi(4), ..pose }); }
             2 => {}
-            12 => { let q = (t * 0.55).sin(); let p = f(-2.1 + 1.5 * q, 1.6); let dirn = if (t * 0.55).cos() > 0. { 1.3 } else { -1.3 }; self.face = arrive(self.face, dirn, (dt * 5.).min(1.)); let y = self.face; stand(self, a, p, y, 1.2, Pose { step: t * 8., walk: 1. * (t * 0.55).cos().abs().sqrt(), ..pose }); }
-            13 => { stand(self, "granny", f(-3.1, 1.6), 0.7, 1.15, pose); stand(self, a, f(-1.45, 1.7), -0.6, 1.15, Pose { cheer: 0.8 + 0.2 * (t * 2.).sin(), ..pose }); }
-            14 => { stand(self, "granny", f(-3.2, 1.3), 0.5, 1.15, Pose { touch: 0.5, nod: 0.06 * (t * 2.).sin(), ..pose }); let p = f(-1.6, 1.8); self.s.fig_raw(b, Inst::new(p, 1.2).turn(-0.1).edge(), rest(t)); self.s.connect(p, 1.2, k.ui_t, 0.85); }
+            12 => { let q = (t * 0.55).sin(); let p = f(if k.tall { -1.35 + 0.55 * q } else { -2.1 + 1.5 * q }, 1.6); let dirn = if (t * 0.55).cos() > 0. { 1.3 } else { -1.3 }; self.face = arrive(self.face, dirn, (dt * 5.).min(1.)); let y = self.face; stand(self, a, p, y, 1.2, Pose { step: t * 8., walk: 1. * (t * 0.55).cos().abs().sqrt(), ..pose }); }
+            13 => { let (gx, cx) = if k.tall { (-1.95, -0.72) } else { (-3.1, -1.45) }; stand(self, "granny", f(gx, 1.6), 0.7, 1.15, pose); stand(self, a, f(cx, 1.7), -0.6, 1.15, Pose { cheer: 0.8 + 0.2 * (t * 2.).sin(), ..pose }); }
+            14 => { let (gx, cx) = if k.tall { (-2.0, -0.75) } else { (-3.2, -1.6) }; stand(self, "granny", f(gx, 1.3), 0.5, 1.15, Pose { touch: 0.5, nod: 0.06 * (t * 2.).sin(), ..pose }); let p = f(cx, 1.8); self.s.fig_raw(b, Inst::new(p, 1.2).turn(-0.1).edge(), rest(t)); self.s.connect(p, 1.2, k.ui_t, 0.85); }
             _ => {}
         }
         self.show(k);
@@ -1766,3 +1822,205 @@ fn ground_is_ground() {
         assert_eq!(bad, 0);
     }
 }
+/// the sitting child with free arms: where the left and the right hand are (measured from the seat)
+fn arms(t: f32, hands: [Vec3; 2]) -> Vec<f32> {
+    let piv = |v: Vec3, q: Quat| Mat4::from_translation(v) * Mat4::from_quat(q) * Mat4::from_translation(-v);
+    let br = 0.012 * (t * 1.5).sin();
+    let up = piv(vec3(0., 0.2, 0.), Quat::from_rotation_x(br * 0.6));
+    let head = up * piv(vec3(0., 0.62, 0.), Quat::from_rotation_x(-br * 0.5));
+    let h = |k: f32| head * piv(vec3(k * 0.292, 0.862, -0.02), Quat::from_rotation_z(k * 0.03 * (t * 1.1 + k).sin()));
+    let arm = |k: f32, to: Vec3| {
+        let (s, e0, h0) = (vec3(k * 0.185, 0.53, 0.), vec3(k * 0.25, 0.35, 0.), vec3(k * 0.312, 0.07, 0.04));
+        let (a0, b0) = ((e0 - s).length(), (h0 - e0).length());
+        let d = (to - s).length().max(0.12);
+        // short arms, big head: the arm grows a little when it has to go over the head
+        let b = b0 * (d / (a0 + b0)).clamp(1., 1.28);
+        let a = a0.max(d * 1.03 - b);
+        let x = ((a * a - b * b + d * d) / (2. * d)).clamp(-a, a);
+        let y = (a * a - x * x).max(0.).sqrt();
+        let dir = (to - s) / d;
+        let pole = vec3(k, -0.55, 0.15);
+        let side = (pole - dir * pole.dot(dir)).normalize_or_zero();
+        let e = s + dir * x + side * y;
+        let bone = |from: Vec3, d0: Vec3, at: Vec3, d1: Vec3, f: f32| {
+            let q = Quat::from_rotation_arc(Vec3::Y, d0);
+            Mat4::from_translation(at) * Mat4::from_quat(Quat::from_rotation_arc(d0, d1) * q) * Mat4::from_scale(vec3(1., f, 1.)) * Mat4::from_quat(q.inverse()) * Mat4::from_translation(-from)
+        };
+        let m = up * bone(s, (e0 - s) / a0, s, (e - s).normalize_or_zero(), a / a0);
+        let n = up * bone(e0, (h0 - e0) / b0, e, (to - e).normalize_or_zero(), b / b0);
+        (m, n)
+    };
+    let (al, fl) = arm(1., hands[0]);
+    let (ar, fr) = arm(-1., hands[1]);
+    let i = Mat4::IDENTITY;
+    pack(&[i, up, head, al, fl, ar, fr, i, i, i, i, h(1.), h(-1.), head])
+}
+/// how high the seven flowers stand inside the sitting child, and how far in front
+const IN_Y: [f32; 7] = [0.15, 0.235, 0.34, 0.46, 0.605, 1.035, 1.215];
+const IN_Z: [f32; 7] = [0.40, 0.255, 0.225, 0.215, 0.245, 0.325, 0.02];
+fn spine_z(y: f32) -> f32 {
+    for i in 0..6 { if y < IN_Y[i + 1] { let q = ((y - IN_Y[i]) / (IN_Y[i + 1] - IN_Y[i])).clamp(0., 1.); return IN_Z[i] + (IN_Z[i + 1] - IN_Z[i]) * q; } }
+    IN_Z[6]
+}
+impl Valley {
+    /// where the right hand is on its way over the head: 0 the child's left hip, 1 the right hip
+    fn over_head(q: f32, r: f32) -> Vec3 {
+        let a = q * PI;
+        vec3(0.60 * a.cos() * r, 0.16 + 1.30 * a.sin() * r, 0.26 - 0.10 * a.sin())
+    }
+    /// The garden inside: seven flowers in the sitting child. `open` = how far each is open. `w` = the last place.
+    pub fn inside(&mut self, k: &mut K, girl: bool, open: [f32; 7], w: Option<&crate::inner::Inner>) {
+        use crate::inner::*;
+        self.enter(7);
+        let dt = k.dt;
+        self.dt = dt;
+        let t0 = self.s.t;
+        self.s.start();
+        self.s.t = t0 + dt;
+        let t = self.s.t;
+        let all = open.iter().sum::<f32>() / 7.;
+        self.s.mood = mood(7, 0.35 + 0.65 * all);
+        self.s.green = [0.5 + 0.5 * all; 4];
+        self.s.grey *= 1. - dt.min(1.);
+        self.s.still *= 1. - dt.min(1.);
+        self.s.wind = vec3(0.2, 0., 0.06) * (0.6 + 0.4 * (t * 0.4).sin());
+        let c = at(7, 1700., 0.);
+        let p = { let q = c + vec3(0., 0., 2.7); vec3(q.x, high(7, q.x, q.z), q.z) };
+        let sc = 1.15;
+        let far = w.map(|w| match w.part { Part::Storm => sm(0., 2., w.storm), Part::Rest => 1. - 0.6 * sm(0., 6., w.rest), _ => 0. }).unwrap_or(0.);
+        self.s.cam = Cam { eye: p + vec3(0.10 * (t * 0.13).sin(), 1.02, 3.75 + 0.9 * far), at: p + vec3(0., 0.88 + 0.03 * far, 0.), fov: 0.62, up: 0., left: 0., focus: 3.6 + 0.9 * far, blur: 0.5 };
+        self.s.me = p;
+        self.s.dust(dt, 7, Vec3::ZERO);
+        for q in self.things.clone() {
+            if (q.i.at[0] - c.x).abs() < 5. && q.i.at[2] > c.z + 1.0 && q.n != "bloom" { continue; }
+            if q.i.at[2] > c.z + 0.6 && q.n == "bamboo" { continue; }
+            self.s.put(q.n, q.i);
+        }
+        let (r, u) = self.s.right_up();
+        let eye = self.s.cam.eye;
+        let g = |c: u32, a: f32| { let c = hex(c); [c[0], c[1], c[2], a] };
+        let on = |v: Vec3| p + v * sc;
+        let (sit, free) = if girl { ("an_sit", "an_lift") } else { ("bach_sit", "bach_lift") };
+        // ---- the child
+        let knee = |k: f32| vec3(k * 0.44, 0.27, 0.30);
+        let mut hands = [knee(1.), knee(-1.)];
+        let mut calm = 1.;
+        if let Some(w) = w {
+            let hy = 0.17 + 1.20 * w.y;
+            let hz_ = if hy < 1.0 { 0.37 + 0.09 * sm(0.55, 0.85, hy) } else { 0.46 - 0.22 * sm(1.0, 1.36, hy) };
+            let l = vec3(0.03, hy, hz_);
+            let round = l + vec3(-0.05 + 0.05 * w.ang.cos(), 0.115 * w.ang.sin(), 0.10 * w.ang.cos() + 0.02);
+            let apart = vec3(-0.30, 0.10, 0.02) * sm(0.02, 0.35, w.down) ;
+            match w.part {
+                Part::Lift | Part::Knot => {
+                    let q = if w.part == Part::Knot { 1. } else { 0. };
+                    let a = w.tie * TAU_;
+                    let kn = [vec3(0.075 * a.cos(), 1.40 + 0.055 * a.sin(), 0.24), vec3(-0.075 * a.cos(), 1.40 - 0.055 * a.sin(), 0.27)];
+                    hands = [l.lerp(kn[0], q) - apart, round.lerp(kn[1], q) + apart];
+                }
+                Part::Bow => {
+                    let q = sm(0., 1., 1. - w.down);
+                    hands = [l.lerp(knee(1.), q), (round + apart).lerp(Self::over_head(w.bow, 1.0), q)];
+                }
+                Part::Storm => hands = [knee(1.), Self::over_head(0., 1.).lerp(knee(-1.), sm(0., 1.6, w.storm))],
+                Part::Rest => {}
+            }
+            calm = match w.part { Part::Rest => sm(0.2, 1.4, w.rest), _ => 0. };
+        }
+        // hands never jump
+        let e = 1. - (-dt * 9.).exp();
+        for i in 0..2 { self.hand[i] = if self.s.first { hands[i] } else { self.hand[i] + (hands[i] - self.hand[i]) * e }; }
+        self.s.first = false;
+        if calm < 1. { self.s.fig_raw(free, Inst::new(p, sc).edge().show(1. - sm(0.3, 1., calm)), arms(t, self.hand)); }
+        if calm > 0. { self.s.fig_raw(sit, Inst::new(p, sc).edge().show(sm(0., 0.7, calm)), rest(t)); }
+        // ---- the inner spring
+        if let Some(w) = w {
+            let hy = 0.17 + 1.20 * w.y;
+            let full = w.round.min(3) as f32;
+            let line = |a: f32, b: f32, wave: f32| -> Vec<Vec3> { (0..=26).map(|i| { let y = a + (b - a) * i as f32 / 26.; on(vec3(wave * (y * 15. - t * 3.2).sin(), y, spine_z(y) - 0.02)) }).collect() };
+            if full > 0. {
+                let v = line(0.06, 1.24, 0.012);
+                self.s.over.band(&v, 0.010 + 0.012 * full, 0.008 + 0.010 * full, eye, g(0x9fdcff, 0.30), false);
+                self.s.over.band(&v, 0.006 * full, 0.005 * full, eye, g(0xf4fdff, 0.60), false);
+            }
+            if w.part == Part::Lift && w.y > 0.01 && w.down <= 0. {
+                let v = line(0.06, hy.min(1.27), 0.016);
+                self.s.over.band(&v, 0.055, 0.060, eye, g(0x8fd4ff, 0.40), false);
+                self.s.over.band(&v, 0.022, 0.026, eye, g(0xf4fdff, 0.80), false);
+                let top = on(vec3(0., hy.min(1.27), spine_z(hy) + 0.02));
+                self.s.glow.dot(top, 0.26, r, u, g(0xcdefff, 0.55));
+                for i in 0..10 { let q = (t * 0.8 + i as f32 * 0.137).fract(); let a = i as f32 * 2.4 + t; self.s.glow.dot(top + vec3(a.cos() * 0.16 * q, 0.10 * q - 0.26 * q * q, 0.05), 0.022, r, u, g(0xe8faff, 0.9 * (1. - q))); }
+            }
+            if w.spill > 0. {
+                for i in 0..26 { let q = (t * 0.9 + i as f32 * 0.0387).fract(); let a = i as f32 * 2.399; self.s.glow.dot(on(vec3(a.cos() * 0.62 * q, hy + 0.32 * q - 1.0 * q * q, 0.42 + 0.2 * a.sin() * q)), 0.032, r, u, g(0xaee4ff, 0.85 * (1. - q) * (w.spill / 2.2).min(1.))); }
+            }
+            // the knots above the head
+            let tied = (0..w.round.min(3)).map(|q| q + 1).sum::<usize>() + if w.part == Part::Knot { w.knots } else { 0 };
+            for i in 0..tied.min(6) {
+                let a = t * 0.5 + i as f32 * TAU_ / 6.;
+                let q = on(vec3(0.12 * a.cos(), 1.56 + 0.012 * (t * 2. + i as f32).sin(), 0.10 + 0.12 * a.sin()));
+                self.s.glow.dot(q, 0.13, r, u, g(0xffe9a8, 0.55));
+                self.s.over.dot(q, 0.032, r, u, g(0xfffbe6, 0.95));
+            }
+            if w.tie > 0. { self.s.glow.dot(on(vec3(0., 1.42, 0.25)), 0.5 * (1. - w.tie) + 0.12, r, u, g(0xfff3c4, 0.7 * w.tie)); }
+            // ---- the bow of protection: one coloured line for each round, together a round house of light
+            let done = if w.part == Part::Bow { w.bows() } else if w.half > 0 { 7 } else { 0 };
+            let whole = if w.part == Part::Bow || w.half == 0 { 0. } else { 1. };
+            for i in 0..done {
+                let turn = whole * (t * 0.12 + i as f32 * PI / 7.);
+                let rr = 1.02 + 0.035 * i as f32 * (1. - whole) + 0.10 * whole;
+                let v: Vec<Vec3> = (0..=40).map(|j| { let q = Self::over_head(j as f32 / 40., rr) - vec3(0., 0., 0.2 * whole); let x = q.x; on(vec3(x * turn.cos() - q.z * turn.sin() * 0.2, q.y, x * turn.sin() * 0.9 + q.z)) }).collect();
+                let c = [0xf0655a, 0xf5b93a, 0x5fbe62, 0xf07aa6, 0x5fb4f0, 0xfffdf4, 0xf7d36a][i];
+                self.s.over.band(&v, 0.030, 0.030, eye, g(c, 0.34), true);
+                for j in (0..40).step_by(2) { self.s.rod(v[j], v[j + 2], 0.009 * sc, c); }
+            }
+            if w.part == Part::Bow && w.down <= 0. {
+                let (a, b) = if w.half % 2 == 0 { (0., w.bow) } else { (1., w.bow) };
+                let v: Vec<Vec3> = (0..=30).map(|j| on(Self::over_head(a + (b - a) * j as f32 / 30., 1.03))).collect();
+                self.s.glow.band(&v, 0.03, 0.10, eye, g(0xfff0b8, 0.65), false);
+                self.s.over.band(&v, 0.006, 0.018, eye, g(0xfffdf0, 0.9), false);
+                self.s.glow.dot(on(Self::over_head(w.bow, 1.03)), 0.26, r, u, g(0xfff3c4, 0.7));
+            }
+            if whole > 0. { self.s.glow.dot(on(vec3(0., 0.72, 0.)), 1.5, r, u, g(0xfff0c8, 0.16)); }
+            // ---- worries: they fly around, and find no door
+            for i in 0..FLY {
+                let an = [2.7, 0.5, 1.9, 1.2, 2.2, 0.15, 1.55, 3.0, 0.85][i] + 0.12 * (t * 0.7 + i as f32).sin();
+                let d = |q: f32| on(vec3(an.cos() * q, 0.45 + an.sin() * q * 1.05, 0.30));
+                match w.part {
+                    Part::Bow if i < 4 => { let q = d(1.55 + 0.12 * (t * 0.9 + i as f32 * 2.).sin()); self.tangle(q, 0.75, i); }
+                    Part::Storm => {
+                        let hit = 1.6 + i as f32 * 0.75;
+                        let q = ((hit - w.storm) / 1.7).max(0.);
+                        if w.bump[i] <= 0. { let v = d(1.0 + 1.7 * q.min(1.4)); self.tangle(v, 0.8, i); }
+                        else {
+                            let b = w.bump[i];
+                            self.s.glow.dot(d(0.98), 0.25 + 0.5 * b, r, u, g(0xfff3c4, (0.8 - b).max(0.)));
+                            let v = d(1.0 + 0.10 * b) + vec3(0.12 * (b * 2. + i as f32).sin(), 0.10 * b, 0.);
+                            self.butterfly(v, i);
+                        }
+                    }
+                    Part::Rest if i % 3 == 0 => { let a = t * 0.25 + i as f32; let v = on(vec3(1.25 * a.cos(), 0.75 + 0.25 * (t * 0.6 + i as f32).sin(), 0.5 * a.sin())); self.butterfly(v, i); }
+                    _ => {}
+                }
+            }
+            if w.part == Part::Rest { self.s.connect(p, sc, 1.5 + w.rest * 0.5, 0.75 * sm(0., 2., w.rest)); }
+        }
+        // ---- the seven flowers
+        for i in 0..7 {
+            let o = open[i].clamp(0., 1.);
+            let n = [4, 6, 10, 12, 16, 2, 1000][i];
+            let top = i == 6;
+            let size = if top { 0.17 + 0.07 * o } else if i == 5 { 0.115 + 0.055 * o } else { 0.108 + 0.016 * o } * (1. + 0.02 * (t * 1.3 + i as f32).sin());
+            let q = on(vec3(0., IN_Y[i] + if top { 0.03 } else { -0.03 * (1. - o) }, IN_Z[i] + 0.03));
+            // a bud looks up; an open flower looks at you and turns slowly
+            let d = if top { vec3(0., 1., 0.55 * o + 0.1) } else { vec3(0., 1. - 0.98 * o, 0.30 + 0.70 * o) }.normalize();
+            self.head(q, size * sc, n, PET[i], 1., 0.06 + 0.94 * o, Quat::from_rotation_arc(Vec3::Y, d), if i == 5 { PI / 2. + 0.45 * (t * 0.5).sin() * o } else { t * 0.45 * if i % 2 == 0 { 1. } else { -1. } * sm(0.75, 1., o) });
+            if o > 0.02 {
+                let c = hex(PET[i]);
+                self.s.glow.dot(q, size * sc * (1.6 + 1.6 * o), r, u, [c[0] * 0.6 + 0.4, c[1] * 0.6 + 0.35, c[2] * 0.6 + 0.2, 0.42 * o]);
+            }
+        }
+        self.show(k);
+    }
+}
+const TAU_: f32 = 2. * PI;

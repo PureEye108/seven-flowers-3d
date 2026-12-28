@@ -5,20 +5,18 @@
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#fdf9f0;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 canvas{position:fixed;left:0;top:0;width:100%;height:100%;outline:none;display:block}
-#wait,#turn{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;font-family:"Segoe Print","Bradley Hand","Comic Sans MS",ui-rounded,system-ui,sans-serif;color:#4a3a40;padding:0 9vw;box-sizing:border-box}
+#wait{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;font-family:"Segoe Print","Bradley Hand","Comic Sans MS",ui-rounded,system-ui,sans-serif;color:#4a3a40;padding:0 9vw;box-sizing:border-box}
 #wait{background:radial-gradient(120% 90% at 50% 20%,#fff6dc 0,#fdf9f0 60%);z-index:5;transition:opacity 1.6s}
 #wait.gone{opacity:0;pointer-events:none}
 #wait svg{animation:sway 5s ease-in-out infinite;transform-origin:50% 100%}
 #t4{font-size:20px;line-height:1.5}
 #bar{width:220px;height:8px;border-radius:8px;background:#eee2cf;overflow:hidden}#fill{height:100%;width:3%;background:#e2574c;border-radius:8px;transition:width .4s}
-#turn{display:none;z-index:9;background:linear-gradient(#9ed3e6,#fbeccb 55%,#a9cfa0 56%,#86bd62)}
-#turn .ph{width:74px;height:132px;border-radius:14px;background:#fffdf6;border:5px solid #4a3a40;box-sizing:border-box;animation:tilt 4.5s ease-in-out infinite;display:flex;align-items:center;justify-content:center}
-#t1{font-size:27px;font-weight:700}#t2{font-size:18px;line-height:1.5;max-width:340px}
-#t3{margin-top:12px;font:inherit;font-size:17px;padding:14px 24px;border:3px solid #fffdf6;border-radius:26px;background:#ffd46a;color:#4a3a40}
-@keyframes sway{50%{transform:rotate(5deg)}}@keyframes tilt{0%,20%{transform:rotate(0)}55%,85%{transform:rotate(90deg)}100%{transform:rotate(0)}}
+@keyframes sway{50%{transform:rotate(5deg)}}#ask{display:none;position:fixed;inset:0;z-index:20;background:rgba(253,249,240,.86);flex-direction:column;align-items:center;gap:14px;padding:12vh 20px 0;font:700 22px/1.2 system-ui,sans-serif;color:#7a3f38}#ask.on{display:flex}#ask input{font:600 26px system-ui,sans-serif;width:min(84vw,340px);padding:12px 14px;text-align:center;border:3px solid #f5b93a;border-radius:16px;background:#fffef8;color:#4a3a44}#ask button{font:700 22px system-ui,sans-serif;padding:12px 44px;border:0;border-radius:18px;background:#ffb8a0;color:#4a3a44}
+#safe{position:fixed;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 </style></head><body>
 <canvas id="glcanvas" tabindex="1"></canvas>
 <div id="wait" data-src="@SRC@"><svg width="110" height="150" viewBox="0 0 110 150"><path d="M55 148C58 110 50 92 55 62" stroke="#5f9f5b" stroke-width="6" fill="none" stroke-linecap="round"/><g fill="#e2574c" stroke="#fffdf6" stroke-width="3"><ellipse cx="55" cy="28" rx="17" ry="22"/><ellipse cx="55" cy="72" rx="17" ry="22"/><ellipse cx="33" cy="50" rx="22" ry="17"/><ellipse cx="77" cy="50" rx="22" ry="17"/></g><circle cx="55" cy="50" r="10" fill="#f7c040"/></svg><div id="t4"></div><div id="bar"><div id="fill"></div></div></div>
-<div id="turn"><div class="ph"><svg width="44" height="44" viewBox="0 0 110 100"><g fill="#e2574c"><ellipse cx="55" cy="28" rx="17" ry="22"/><ellipse cx="55" cy="72" rx="17" ry="22"/><ellipse cx="33" cy="50" rx="22" ry="17"/><ellipse cx="77" cy="50" rx="22" ry="17"/></g><circle cx="55" cy="50" r="11" fill="#f7c040"/></svg></div><div id="t1"></div><div id="t2"></div><button id="t3"></button></div>
+<div id="safe"></div>
+<form id="ask" autocomplete="off"><label id="askl" for="askt"></label><input id="askt" type="text" maxlength="12" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="done"><button type="submit">OK</button></form>
 @DATA@
 <script>@JS@</script></body></html>

@@ -337,8 +337,20 @@ pub struct K {
     snd: HashMap<&'static str, Sound>,
     music: Option<Sound>,
     pub sound_on: bool,
-    /// how loud: music, sounds (0..5)
-    pub loud: [i32; 2],
+    /// the screen stands upright
+    pub tall: bool,
+    /// left, top, right and bottom edge of the picture
+    pub box_: (f32, f32, f32, f32),
+    /// chosen music and nature sound: 0 = the one of the land
+    pub pick: [i32; 2],
+    /// how loud: music, sounds, nature (0..5)
+    pub loud: [i32; 3],
+    /// the second string of the tanpura that plays now
+    pub had: Option<char>,
+    /// real recordings in the folder "flute music" beside the program (never part of the program itself)
+    pub real: Vec<(String, std::path::PathBuf)>,
+    /// which of them plays now
+    pub plays: Option<usize>,
     pub vi: bool,
     save: BTreeMap<String, String>,
     file: Option<std::path::PathBuf>,
@@ -352,9 +364,19 @@ pub struct K {
     pub quit: bool,
 }
 
+/// recordings the player owns: folder "flute music" beside the program
+fn real() -> Vec<(String, std::path::PathBuf)> {
+    if WEB { return vec![]; }
+    let dir = std::env::var("FLUTE").ok().map(std::path::PathBuf::from).or_else(|| std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("flute music"))));
+    let mut l: Vec<_> = dir.and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().map(|e| e.eq_ignore_ascii_case("ogg")).unwrap_or(false)).map(|p| (p.file_stem().unwrap_or_default().to_string_lossy().trim_start_matches(|c: char| c.is_ascii_digit() || c == ' ').to_string(), p)).collect();
+    l.sort_by(|a, b| a.1.cmp(&b.1));
+    l
+}
 pub fn conf(title: &str, icon: Option<miniquad::conf::Icon>) -> Conf {
     let big = if std::env::var("CARTOON_BIG").is_ok() { 2 } else { 1 };
-    Conf { window_title: title.into(), window_width: 1280 * big, window_height: 720 * big, high_dpi: true, sample_count: 4, icon, platform: miniquad::conf::Platform { webgl_version: miniquad::conf::WebGLVersion::WebGL2, ..Default::default() }, ..Default::default() }
+    // WIN=390x844: another shape of window, to look at the upright layout
+    let win = std::env::var("WIN").ok().and_then(|w| { let (a, b) = w.split_once('x')?; Some((a.parse().ok()?, b.parse().ok()?)) }).unwrap_or((1280 * big, 720 * big));
+    Conf { window_title: title.into(), window_width: win.0, window_height: win.1, high_dpi: true, sample_count: 4, icon, platform: miniquad::conf::Platform { webgl_version: miniquad::conf::WebGLVersion::WebGL2, ..Default::default() }, ..Default::default() }
 }
 
 impl K {
@@ -412,8 +434,9 @@ impl K {
         .map_err(|e| eprintln!("no watercolour here: {e:?}"))
         .ok()
         .filter(|_| std::env::var("NO_WATERCOLOUR").is_err());
-        let loud = ["music", "noise"].map(|n| save.get(n).and_then(|s| s.parse().ok()).unwrap_or(4));
-        K { loud, rt2: None, q: 1., slow: (0., 0.), tried: None, settled: false, tap: None, finger: None, pads: vec![], fingers: false, stick: None, swipe: None, sw: None, st: None, wide: false, rt: None, mat, inks: Default::default(), cam: std::cell::Cell::new((1., 640., 360.)), off: Vec2::ZERO, view: (640., 360., 1.), soft: HashMap::new(), font, tfont, loops: HashMap::new(), s: 1., m: Vec2::ZERO, click: false, held: false, t: 0., dt: 0., snd, music: mus, sound_on, vi, save, file, test, frame: 0, parts: vec![], trans: None, shake: 0., ui_t: 0., full: false, quit: false }
+        let loud = ["music", "noise", "air"].map(|n| save.get(n).and_then(|s| s.parse().ok()).unwrap_or(4));
+        let pick = ["tune", "nature"].map(|n| save.get(n).and_then(|s| s.parse().ok()).unwrap_or(0));
+        K { pick, had: None, plays: None, real: real(), tall: false, box_: (0., 0., W, H), loud, rt2: None, q: 1., slow: (0., 0.), tried: None, settled: false, tap: None, finger: None, pads: vec![], fingers: false, stick: None, swipe: None, sw: None, st: None, wide: false, rt: None, mat, inks: Default::default(), cam: std::cell::Cell::new((1., 640., 360.)), off: Vec2::ZERO, view: (640., 360., 1.), soft: HashMap::new(), font, tfont, loops: HashMap::new(), s: 1., m: Vec2::ZERO, click: false, held: false, t: 0., dt: 0., snd, music: mus, sound_on, vi, save, file, test, frame: 0, parts: vec![], trans: None, shake: 0., ui_t: 0., full: false, quit: false }
     }
     /// The game is loaded: the web page takes its waiting picture away.
     pub fn ready(&self) {
@@ -463,6 +486,10 @@ impl K {
         #[cfg(not(target_arch = "wasm32"))]
         None
     }
+    /// what was written in the text box, once
+    pub fn asked(&self) -> Option<String> {
+        self.ask("\u{1}")
+    }
     pub fn play(&self, n: &str) {
         self.play_v(n, 0.6)
     }
@@ -479,7 +506,10 @@ impl K {
         self.ui_t += self.dt;
         self.shake = (self.shake - self.dt * 2.5).max(0.);
         let (sw, sh) = (screen_width(), screen_height());
-        self.s = (sw / W).min(sh / H).max(0.05);
+        // an upright phone gets its own layout: 620 wide, as high as the screen; the middle stays at 640, 360
+        self.tall = sw < sh * 0.85;
+        self.s = if self.tall { sw / 620. } else { (sw / W).min(sh / H) }.max(0.05);
+        self.box_ = if self.tall { (330., 360. - sh / self.s / 2., 950., 360. + sh / self.s / 2.) } else { (0., 0., W, H) };
         let q = self.shake * self.shake * 14.;
         let sh_off = vec2((self.t * 71.).sin(), (self.t * 57.).cos()) * q;
         self.off = sh_off;
@@ -563,7 +593,7 @@ impl K {
             if self.sw.map(|f| all.iter().all(|t| t.id != f.0)).unwrap_or(false) { self.sw = None; }
             for t in all.iter().filter(|t| t.phase == TouchPhase::Started) {
                 let p = at(t.position);
-                if pad(p) || p.y < 90. { continue; }
+                if pad(p) || p.y < self.box_.1 + if self.tall { 150. } else { 90. } { continue; }
                 if p.x < W * 0.5 { if self.st.is_none() { self.st = Some((t.id, p)); } } else if self.sw.is_none() { self.sw = Some((t.id, p)); }
             }
             if let Some((id, from)) = self.st { if let Some(t) = all.iter().find(|t| t.id == id) { self.stick = Some((from, at(t.position))); } }
@@ -791,29 +821,49 @@ impl K {
             return;
         }
         let mut l: Vec<(&'static str, Vec<u8>)> = vec![];
-        for (i, s) in crate::music::stems(n).into_iter().enumerate() {
+        let r = self.real.len();
+        let rec = if r > 0 && self.pick[0] == 0 { Some(n.min(7) % r) } else if self.pick[0] >= 10 && r > 0 { Some((self.pick[0] as usize - 10).min(r - 1)) } else { None };
+        let same = rec.is_some() && rec == self.plays;
+        // 0 = a flute raga for each land, 1 to 8 = this raga everywhere, 9 = the little songs of the lands
+        let p = self.pick[0];
+        let which = if p > 0 { p as usize - 1 } else { n.min(7) };
+        let stems = if rec.is_some() { vec![] } else if p == 9 { crate::music::stems(n.min(7)) } else { crate::raga::stems(which, self.had) };
+        self.had = if p == 9 || rec.is_some() { None } else { Some(crate::raga::RAGAS[which.min(7)].fifth) };
+        let air = if self.pick[1] > 0 { self.pick[1] as usize } else { n }.min(7);
+        for (i, s) in stems.into_iter().enumerate().filter(|s| !s.1.is_empty()) {
             l.push((["m0", "m1", "m2", "m3", "m4"][i], crate::music::wav(&s, 1., 1.)));
         }
+        if air > 0 {
+            l.push(("place", crate::music::wav(&crate::music::place(air), 1., 1.)));
+        }
         if n > 0 {
-            l.push(("place", crate::music::wav(&crate::music::place(n), 1., 1.)));
             let s = crate::music::spot(n);
             l.push(("spot_l", crate::music::wav(&s, 1., 0.)));
             l.push(("spot_r", crate::music::wav(&s, 0., 1.)));
         }
+        if let Some(i) = rec.filter(|_| !same) {
+            if let Ok(b) = std::fs::read(&self.real[i].1) { l.push(("m1", b)); }
+        }
+        self.plays = rec;
         let mut new = vec![];
         for (n, b) in l {
             if let Ok(s) = load_sound_from_bytes(&b).await {
                 new.push((n, s));
             }
         }
+        let mut was = HashMap::new();
         for n in ["m0", "m1", "m2", "m3", "m4", "place", "spot_l", "spot_r"] {
-            if let Some((old, _)) = self.loops.remove(n) {
+            // the same recording, or a tanpura that fits, simply goes on
+            if n == "m1" && same { continue; }
+            if ((n == "m0" || n == "m2") && self.had.is_some()) && !new.iter().any(|(q, _)| *q == n) { continue; }
+            if let Some((old, v)) = self.loops.remove(n) {
                 stop_sound(&old);
+                was.insert(n, v);
             }
         }
         for (n, s) in new {
             play_sound(&s, PlaySoundParams { looped: true, volume: 0. });
-            self.loops.insert(n, (s, 0.));
+            self.loops.insert(n, (s, was.get(n).copied().unwrap_or(0.) * 0.3));
         }
     }
     pub async fn add_wav(&mut self, n: &'static str, b: Vec<u8>) {
@@ -828,7 +878,7 @@ impl K {
         let on = self.sound_on as i32 as f32;
         let mus = n.starts_with('m') || n == "flute";
         let k = (self.dt * if mus { 0.85 } else { 2.2 }).min(1.);
-        let v = v * self.loud[!mus as usize] as f32 / 4.;
+        let v = v * self.loud[if mus { 0 } else if n == "buzz" { 1 } else { 2 }] as f32 / 4.;
         if let Some((s, a)) = self.loops.get_mut(n) {
             *a += (v * on - *a) * k;
             set_sound_volume(s, a.max(0.));

@@ -43,9 +43,9 @@ pub const STONES: [f32; 4] = [4740., 4850., 4960., 5070.];
 /// Bamboo that sings in the wind: sitting here helps the mind twice as fast.
 pub const BAMBOO: [f32; 3] = [350., 2130., 4480.];
 pub const FLOWER: f32 = 5400.;
-pub const QUICK: f32 = 4.;
-pub const DEEP: f32 = 8.;
-pub const SEE: f32 = 2.6;
+pub const QUICK: f32 = 8.;
+pub const DEEP: f32 = 16.;
+pub const SEE: f32 = 6.;
 pub const RUBBISH: [(f32, f32); 8] = [(740., 0.), (880., 128.), (1010., 0.), (1150., 0.), (1420., 0.), (1540., 128.), (1660., 0.), (1770., 0.)];
 const TANGLES: [f32; 9] = [1100., 1600., 2000., 2520., 2900., 3560., 3900., 4300., 4800.];
 
@@ -411,7 +411,7 @@ impl World {
             self.vz *= 0.88;
             if n > 0.5 {
                 let k = if self.music_place() { 1.9 } else { 1. };
-                self.mind = (self.mind + 11. * k * DT).min(100.);
+                self.mind = (self.mind + 6. * k * DT).min(100.);
                 self.body = (self.body + 6. * DT).min(100.);
             }
             if s < QUICK && n >= QUICK {
@@ -730,14 +730,14 @@ mod tests {
         }
     }
     #[test]
-    fn four_seconds_are_enough_for_people_in_a_hurry() {
+    fn eight_seconds_are_enough_for_people_in_a_hurry() {
         let mut w = World::new(5);
         w.mind = 30.;
         w.step(&In { sit: true, ..In::default() });
         while w.sit.unwrap() < QUICK {
             w.step(&In::default());
         }
-        println!("mind 30 -> {:.0} after 4 s", w.mind);
+        println!("mind 30 -> {:.0} after 8 s", w.mind);
         assert!(w.mind > 65.);
     }
 }

@@ -6,21 +6,28 @@
 
 ![An sits beside the red flower](docs/cover.webp)
 
-Walk through seven painted lands and help people who never have time. When your head is full, the world turns grey and the words get mixed up. Then sit down in the grass for a few seconds. Stay longer, and you see more. Each land has a flower to open and a friend who was there all the time. Nobody loses, there are no points and no clock.
+Walk through seven painted lands and help people who never have time. When your head is full, the world turns grey and the words get mixed up. Then sit down in the grass for a few seconds. Stay longer, and you see more. There are seven flowers inside us, too: each flower that opens in the valley opens inside the child. Each land has a friend who was there all the time. Nobody loses, there are no points and no clock.
 
 | The dry meadow | The floating market |
 |---|---|
 | ![Sitting in the meadow](docs/sitting.webp) | ![Sitting in a boat](docs/market.webp) |
 | **The lantern town** | **The hanging bridge** |
 | ![Sitting in the lantern town](docs/lanterns.webp) | ![Crossing the bridge](docs/bridge.webp) |
+| **The Garden Inside** | **On a phone** |
+| ![A bow of light around the seven flowers](docs/garden.webp) | ![The first page on a phone](docs/phone.webp) |
 
 ## Play
 
-| | Computer | Phone (held sideways) |
+| | Computer | Phone (upright or sideways) |
 |---|---|---|
 | Walk | arrow keys or W A D; X or arrow down comes towards you | left thumb |
 | Do something, sit, jump | E, S, Space, or the round buttons | round buttons |
-| Turn the view | right mouse button, or Q and R | a second finger |
+| Turn the view | right mouse button, or Q and R | draw on the right half |
+| Hints on or off | H, or the lamp button | the lamp button |
+
+Hints show the next step: a few words, little lights on the ground, and a ring round the right button. In Settings you can also change the loudness of music, effects and nature, and choose another raga or other nature sounds.
+
+The music is a bamboo flute with a tanpura in eight ragas (`src/raga.rs`), played by code. After the seven places a last one opens, The Garden Inside: raise the inner water to the seven flowers, then draw a bow of light around them.
 
 ## Downloads
 
@@ -33,7 +40,7 @@ Walk through seven painted lands and help people who never have time. When your 
 
 ## How it is made
 
-Rust with [macroquad](https://github.com/not-fl3/macroquad), plus its own painting code for OpenGL 3 / WebGL 2. The people, plants and houses are made by code (`tools/bake.py` writes `data/models.bin`). All music and all sounds are computed (`src/music.rs`, `src/synth.rs`); there are no recordings.
+Rust with [macroquad](https://github.com/not-fl3/macroquad), plus its own painting code for OpenGL 3 / WebGL 2. The people, plants and houses are made by code (`tools/bake.py` writes `data/models.bin`). All music and all sounds are computed (`src/music.rs`, `src/raga.rs`, `src/synth.rs`); there are no recordings.
 
 - Run: `cargo run --release --bin SevenFlowers3D`. With `--features all` every map is open.
 - Test: `cargo test --release --lib`. A computer player finishes every map.

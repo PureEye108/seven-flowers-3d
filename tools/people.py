@@ -20,7 +20,8 @@ def make_hand(W,f,up,hs):
         d=smin(P(p),np.minimum.reduce([q(p) for q in fing]),.009); return smin(d,th(p),.013)
     return g,W,f,r
 INK=H(0x43303a)
-def person(name,sit,hair='tails',hairc=0x34262e,shirt=0xe2574c,pants=0x3f6480,trim=None,beard=False,hat=None,hatc=0xe8cf94,q=1.,skirt=False,shoe=0x7a5238,skin=SKIN,shut=None,brow=0x5a4046):
+def person(name,sit,hair='tails',hairc=0x34262e,shirt=0xe2574c,pants=0x3f6480,trim=None,beard=False,hat=None,hatc=0xe8cf94,q=1.,skirt=False,shoe=0x7a5238,skin=SKIN,shut=None,brow=0x5a4046,lift=False):
+    # lift: sits with crossed legs, but the arms are free (bones 3 to 6)
     m=M(name); D=0. if sit else .375; HAIR=H(hairc);RED=H(shirt);J=H(pants); shut=sit if shut is None else shut
     up=lambda f:(lambda p: f(p-V(0,D,0)))
     skull=su([ell((0,.915,.005),(.262,.25,.245)),ell((0,.845,.045),(.215,.165,.195)),ell((.10,.835,.12),(.095,.085,.09)),ell((-.10,.835,.12),(.095,.085,.09))],.05)
@@ -44,10 +45,10 @@ def person(name,sit,hair='tails',hairc=0x34262e,shirt=0xe2574c,pants=0x3f6480,tr
     tie=su([sph((.292+.009*np.cos(a),.868+.03*np.sin(a),-.02+.03*np.cos(a)),.021) for a in np.arange(5)*2*np.pi/5],.012)
     wr=lambda p:.004*np.sin(p[...,1]*38+p[...,0]*14)*np.clip((.42-p[...,1])*4,0,1)*np.clip(p[...,2]*8+.6,0,1)
     body=cone((0,.2,-.012),(0,.515,-.01),.182,.122,(1,1,.86)); hem=ell((0,.175,-.01),(.205,.07,.178))
-    if sit:
+    if sit and not lift:
         sl=lambda s:chain([(s*.09,.548,-.01),(s*.18,.535,-.004),(s*.262,.432,.014)],[.07,.074,.077],.03); cut=lambda s:(lambda p:-((p-V(s*.272,.418,.017))@V(s*.60,-.79,.10)))
     else:
-        hem=ell((0,.13,-.01),(.205,.09,.172)) if not skirt else cone((0,.12,-.01),(0,-.18,0),.20,.27,(1,1,.88))
+        if not lift: hem=ell((0,.13,-.01),(.205,.09,.172)) if not skirt else cone((0,.12,-.01),(0,-.18,0),.20,.27,(1,1,.88))
         sl=lambda s:chain([(s*.09,.548,-.01),(s*.175,.528,-.004),(s*.238,.40,.0)],[.07,.073,.072],.03); cut=lambda s:(lambda p:-((p-V(s*.243,.385,0))@V(s*.38,-.92,.0)))
     def shirtf(p):
         d=smin(body(p),hem(p),.06)
@@ -56,7 +57,7 @@ def person(name,sit,hair='tails',hairc=0x34262e,shirt=0xe2574c,pants=0x3f6480,tr
     if skirt and not sit: sh0=shirtf; shirtf=lambda p: -smin(-sh0(p),p[...,1]+.20,.02)
     shirtS=sub(shirtf,ell((0,.655,.012),(.088,.072,.085)),.015)
     collar=lambda p:np.sqrt((np.sqrt((p[...,0]/1.02)**2+(p[...,2]-.004)**2)-.083)**2+(p[...,1]-.606+.12*np.clip(p[...,2],-.1,.1))**2)-.0135
-    if sit:
+    if sit and not lift:
         hf,W,f,r=make_hand((.402,.268,.250),(.56,-.20,.80),(.10,1,.22),1.22)
         ac=chain([(.19,.53,-.004),(.272,.415,.018),(.338,.335,.075),tuple(W-f*.03),tuple(W+f*.012)],[.05,.047,.044,.032,.03],.02)
     else:
@@ -95,7 +96,9 @@ def person(name,sit,hair='tails',hairc=0x34262e,shirt=0xe2574c,pants=0x3f6480,tr
     def handc(v,N):
         v=v-V(0,D,0); c=np.repeat(skin[None],len(v),0); return c+(H(0xf09a80)-c)*(np.clip(((v-W)@f-.09)/.09,0,1)*.28)[:,None]
     hb=(lambda v:w2(v,2,1,.72+D,.60+D)); kd=1
-    P=lambda fn,lo,hi,h,keep,col,**k: part(m,up(fn),(lo[0],lo[1]+D,lo[2]),(hi[0],hi[1]+D,hi[2]),h*(1.25 if q<.7 else 1),keep*q,col,world,**k)
+    P=lambda fn,lo,hi,h,keep,col,w=None,**k: part(m,up(fn),(lo[0],lo[1]+D,lo[2]),(hi[0],hi[1]+D,hi[2]),h*(1.25 if q<.7 else 1),keep*q,col,w or world,**k)
+    # free arms do not carry the shadow of the legs with them
+    alone=up(lambda p: np.minimum(arm(p),shirtS(p))) if lift else None
     P(head,(-.32,.55,-.29),(.32,1.2,.31),.0085,5200,skinc,kind=1,bone=hb)
     P(hr,(-.33,.62,-.33),(.33,1.36,.32),.0085,6500,HAIR,bone=one(2),ka=.6)
     if hair=='tails':
@@ -104,10 +107,10 @@ def person(name,sit,hair='tails',hairc=0x34262e,shirt=0xe2574c,pants=0x3f6480,tr
         P(tie,(.23,.79,-.1),(.36,.94,.06),.006,700,H(0xf5b93a),both=True,bone=one(2))
     sb=(lambda v:w2(v,1,0,.35+D,.15+D)) if not sit else one(0)
     armb=lambda A,B:(lambda v:np.where((np.abs(v[:,0:1])>.205)&(v[:,1:2]>.3+D),np.stack([np.full(len(v),A),np.full(len(v),1),np.clip((np.abs(v[:,0])-.165)/.07,0,1)*255],1),sb(v)))
-    P(shirtS,(-.36,-.22 if skirt else .02,-.26),(.36,.66,.26),.0085,5500,RED,bone=(lambda v:np.where(v[:,0:1]>0,armb(3,4)(v),armb(5,6)(v))) if not sit else one(0))
+    P(shirtS,(-.36,-.22 if skirt else .02,-.26),(.36,.66,.26),.0085,5500,RED,bone=(lambda v:np.where(v[:,0:1]>0,armb(3,4)(v),armb(5,6)(v))) if lift or not sit else one(0))
     P(collar,(-.13,.55,-.12),(.13,.65,.13),.006,900,H(trim) if trim else np.minimum(RED*1.12+.05,1),bone=one(1))
     ab=lambda A,B:(lambda v:np.where(v[:,1:2]>.40+D,w2(v,A,1,.50+D,.60+D) if False else np.stack([np.full(len(v),A)]*2+[np.full(len(v),255)],1),w2(v,A,B,.375+D,.325+D)))
-    P(arm,(.12,.12 if sit else -.09,-.10),(.66,.61,.52 if sit else .16),.0042,6500,handc,kind=1,both=True,bone=one(0) if sit else ab(3,4),mb=one(0) if sit else ab(5,6))
+    P(arm,(.12,.12 if sit and not lift else -.09,-.10),(.66,.61,.52 if sit else .16),.0042,6500,handc,w=alone,kind=1,both=True,bone=one(0) if sit and not lift else ab(3,4),mb=one(0) if sit and not lift else ab(5,6))
     if sit:
         P(jean,(-.52,-.02,-.25),(.52,.27,.5),.0095,6000,J)
         P(fA,(-.36,-.02,.3),(-.08,.12,.46),.0045,1700,skin,kind=1); P(fB,(.08,-.02,.23),(.36,.12,.39),.0045,1700,skin,kind=1)
@@ -160,3 +163,5 @@ for st in(1,0):
     person('farmer'+x,st,hair='short',hairc=0x3a2e30,shirt=0xa84a5c,pants=0x4a4440,hat='non',q=.55,skin=H(0xe6ae84))
     person('girl'+x,st,hair='bun',hairc=0x34262e,shirt=0xf5c04a,pants=0x5c6a90,q=.55)
     person('post'+x,st,hair='short',hairc=0xb8b0a8,shirt=0x3f68a0,pants=0x3c4660,hat='cap',hatc=0x35588c,q=.55,skin=H(0xe8b38a))
+person('an_lift',1,lift=True)
+person('bach_lift',1,hair='short',hairc=0x3a2a26,shirt=0x3f8fb0,pants=0x7d5a46,shoe=0x5a4236,lift=True)
