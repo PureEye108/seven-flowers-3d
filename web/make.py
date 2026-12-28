@@ -7,7 +7,7 @@ old="var n=canvas.getBoundingClientRect(),s=(e-n.left)*dpi_scale(),o=(t-n.top)*d
 assert old in js
 # the picture may lie on its side ("my screen does not turn")
 js=js.replace(old,"var n=canvas.getBoundingClientRect(),s,o;if(window.SF_SIDE){s=(t-n.top)*dpi_scale();o=(n.right-e)*dpi_scale()}else{s=(e-n.left)*dpi_scale();o=(t-n.top)*dpi_scale()}return{x:s,y:o}")
-js=';var sf_ok=1;'+js  # the bundle uses undeclared names
+js=open('web/sound.js').read()+';var sf_ok=1;'+js  # the bundle uses undeclared names
 glue=open('web/glue.js').read().replace('@KEY@','sf3d_test' if test else 'sf3d')
 page=open('web/page.html').read().replace('@TITLE@','The Valley of Seven Flowers'+(' · test' if test else '')).replace('@ROBOTS@','<meta name="robots" content="noindex,nofollow">' if test else '')
 gz=gzip.compress(wasm,9)
