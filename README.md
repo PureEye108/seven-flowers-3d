@@ -1,5 +1,10 @@
 # The Valley of Seven Flowers 3D
 
+> [!IMPORTANT]
+> **Not distributed in Vietnam.** This game is not offered to people in Vietnam. Please do not download, play or share it there. The browser version is closed for Vietnamese addresses.
+>
+> **Không phát hành tại Việt Nam.** Trò chơi này không dành cho người chơi ở Việt Nam. Vui lòng không tải về, không chơi và không chia sẻ tại Việt Nam.
+
 *Thung Lũng Bảy Bông Hoa 3D.* A quiet 3D picture book for people who are always busy. Free, no ads, no internet needed. English and Vietnamese.
 
 **[Play in the browser](https://pureeye.art/games/seven-flowers-3d)** · **[Download](https://github.com/PureEye108/seven-flowers-3d/releases/latest)**
